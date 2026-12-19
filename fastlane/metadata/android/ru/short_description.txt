@@ -1,0 +1,1 @@
+Кошелёк для Apple Passbook (.pkpass) файлов
