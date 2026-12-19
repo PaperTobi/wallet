@@ -30,6 +30,7 @@ class DataDetectionTest {
 
     private class FakeClassifier(
         private val spans: List<IntRange>,
+        private val scores: List<Float> = spans.map { 1f },
     ) : TextClassifier {
         var requestedTypes: Collection<String>? = null
 
@@ -37,8 +38,11 @@ class DataDetectionTest {
             requestedTypes = request.entityConfig?.resolveEntityListModifications(emptyList())
             return TextLinks
                 .Builder(request.text.toString())
-                .also { builder -> spans.forEach { builder.addLink(it.first, it.last + 1, mapOf(TextClassifier.TYPE_PHONE to 1f)) } }
-                .build()
+                .also { builder ->
+                    spans.zip(scores).forEach { (span, score) ->
+                        builder.addLink(span.first, span.last + 1, mapOf(TextClassifier.TYPE_ADDRESS to score))
+                    }
+                }.build()
         }
 
         override fun classifyText(
@@ -47,6 +51,7 @@ class DataDetectionTest {
             endIndex: Int,
             defaultLocales: LocaleList?,
         ): TextClassification {
+            TextClassification.Request.Builder(text, startIndex, endIndex)
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
             val intent = PendingIntent.getActivity(context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE)
             val action = RemoteAction(Icon.createWithResource(context, android.R.drawable.ic_menu_call), "Call", "Call", intent)
@@ -102,5 +107,23 @@ class DataDetectionTest {
         val detected = runBlocking { FakeClassifier(listOf(5..8, 13..16)).detectLinks(text, setOf(DataDetectorType.PHONE_NUMBER), styles) }
 
         assertEquals(listOf(5 until 9, 13 until 17), detected.links().sortedBy { it.first })
+    }
+
+    @Test
+    fun `ignores low confidence detections`() {
+        val text = AnnotatedString("Lichtbild oder Hauptstraße 5, 20095 Hamburg")
+        val classifier = FakeClassifier(listOf(0..8, 10..13, 15..42), listOf(0.2f, 0.49f, 0.9f))
+        val detected = runBlocking { classifier.detectLinks(text, setOf(DataDetectorType.ADDRESS), styles) }
+
+        assertEquals(listOf(15 until 43), detected.links())
+    }
+
+    @Test
+    fun `ignores spans outside the text`() {
+        val text = AnnotatedString("Hauptstraße 5, 20095 Hamburg")
+        val classifier = FakeClassifier(listOf(5..4, -1..3, 21..text.length + 4, 0..13))
+        val detected = runBlocking { classifier.detectLinks(text, setOf(DataDetectorType.ADDRESS), styles) }
+
+        assertEquals(listOf(0 until 14), detected.links())
     }
 }

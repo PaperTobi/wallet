@@ -35,8 +35,15 @@ android {
         }
     }
     namespace = "nz.eloque.foss_wallet"
-    compileSdk = 37
-    buildToolsVersion = "37.0.0"
+    compileSdk {
+        val (api, minor) =
+            libs.versions.compileSdk
+                .get()
+                .split(".")
+                .map(String::toInt)
+        version = release(api) { minorApiLevel = minor }
+    }
+    buildToolsVersion = libs.versions.buildTools.get()
 
     buildFeatures {
         compose = true
@@ -47,8 +54,8 @@ android {
         applicationId = "com.fivius.wallet"
         minSdk = 28
         targetSdk = 37
-        versionCode = 122
-        versionName = "0.52.0"
+        versionCode = 123
+        versionName = "0.52.1"
         vectorDrawables {
             useSupportLibrary = true
         }
